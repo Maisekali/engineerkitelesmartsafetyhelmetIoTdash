@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>NexusGuard | Smart Helmet Telemetry Dashboard</title>
+    <!-- Google Fonts + Font Awesome + Chart.js + Leaflet -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,400;14..32,600;14..32,700;14..32,800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            transition: background-color 0.3s ease, border-color 0.2s ease, box-shadow 0.2s ease, color 0.2s ease;
+        }
+
+        /* ========== UNIQUE EMERALD & COPPER THEME (no blue/black) ========== */
+        :root {
+            --bg-gradient-start: #0a1f1a;
+            --bg-gradient-end: #05120e;
+            --card-bg: rgba(20, 35, 30, 0.85);
+            --card-border: rgba(218, 165, 32, 0.35);
+            --text-primary: #f5f0e6;
+            --text-secondary: #b8c5b0;
+            --accent: #2d6a4f;
+            --accent-glow: #52b788;
+            --accent-copper: #d68c45;
+            --danger: #e76f51;
+            --warning: #f4a261;
+            --success: #74c69d;
+            --header-border: #2d3e35;
+            --map-tiles: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+        }
+
+        body.light {
+            --bg-gradient-start: #fefae0;
+            --bg-gradient-end: #e9f5e9;
+            --card-bg: rgba(255, 250, 235, 0.92);
+            --card-border: rgba(45, 106, 79, 0.5);
+            --text-primary: #2c3e2f;
+            --text-secondary: #4a5b4e;
+            --accent: #2a9d8f;
+            --accent-glow: #52b788;
+            --accent-copper: #bc6c25;
+            --header-border: #ccd5ae;
+            --map-tiles: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
+        }
+
+        body {
+            background: radial-gradient(circle at 20% 30%, var(--bg-gradient-start) 0%, var(--bg-gradient-end) 100%);
+            font-family: 'Inter', sans-serif;
+            color: var(--text-primary);
+            padding: 1.5rem;
+            min-height: 100vh;
+        }
+
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #2d3e35;
+        }
+        body.light ::-webkit-scrollbar-track {
+            background: #ccd5ae;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: var(--accent-copper);
+            border-radius: 10px;
+        }
+
+        .dashboard-container {
+            max-width: 1440px;
+            margin: 0 auto;
+        }
+
+        /* header */
+        .premium-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            margin-bottom: 2rem;
+            border-bottom: 1px solid var(--header-border);
+            padding-bottom: 1rem;
+        }
+        .brand h1 {
+            font-weight: 800;
+            font-size: 1.9rem;
+            background: linear-gradient(135deg, #f5e7d3 0%, var(--accent-copper) 100%);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+        body.light .brand h1 {
+            background: linear-gradient(135deg, #2c3e2f, #bc6c25);
+            -webkit-background-clip: text;
+            background-clip: text;
+        }
+        .brand p {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+        }
+        .status-pill {
+            background: var(--card-bg);
+            backdrop-filter: blur(8px);
+            padding: 0.5rem 1.2rem;
+            border-radius: 40px;
+            display: flex;
+            gap: 1.5rem;
+            font-size: 0.85rem;
+            font-weight: 500;
+            border: 1px solid var(--card-border);
+        }
+        .theme-toggle {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 40px;
+            padding: 0.4rem 1rem;
+            cursor: pointer;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: 0.2s;
+        }
+        .theme-toggle:hover {
+            background: var(--accent-copper);
+            color: #1e2a1e;
+        }
+
+        /* cards */
+        .grid-4 {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 1.8rem;
+        }
+        .glass-card {
+            background: var(--card-bg);
+            backdrop-filter: blur(12px);
+            border-radius: 28px;
+            border: 1px solid var(--card-border);
+            padding: 1.4rem;
+            transition: all 0.3s cubic-bezier(0.2, 0.9, 0.4, 1.1);
+            box-shadow: 0 15px 35px -12px rgba(0, 0, 0, 0.4);
+        }
+        .glass-card:hover {
+            transform: translateY(-5px);
+            border-color: var(--accent-copper);
+            box-shadow: 0 25px 40px -14px rgba(214, 140, 69, 0.3);
+        }
+        .card-icon {
+            font-size: 2rem;
+            color: var(--accent-copper);
+            margin-bottom: 0.7rem;
+        }
+        .card-value {
+            font-size: 2.4rem;
+            font-weight: 800;
+            margin: 0.5rem 0 0.2rem;
+        }
+        .badge-alert {
+            background: rgba(231, 111, 81, 0.15);
+            border-left: 3px solid var(--danger);
+            padding: 0.3rem 0.7rem;
+            border-radius: 30px;
+            font-size: 0.7rem;
+        }
+
+        /* LED strip */
+        .led-strip {
+            display: flex;
+            gap: 1.5rem;
+            flex-wrap: wrap;
+            margin-top: 0.7rem;
+        }
+        .led-unit {
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            background: rgba(0,0,0,0.2);
+            padding: 0.3rem 1rem;
+            border-radius: 60px;
+        }
+        .led-bulb {
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #4a5b4e;
+            transition: all 0.1s ease;
+        }
+        .led-red.active { background: #e76f51; box-shadow: 0 0 12px #e76f51; }
+        .led-yellow.active { background: #f4a261; box-shadow: 0 0 12px #f4a261; }
+        .led-green.active { background: #74c69d; box-shadow: 0 0 12px #74c69d; }
+        .buzzer-sim {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(0,0,0,0.3);
+            border-radius: 40px;
+            padding: 0.2rem 0.9rem;
+        }
+
+        /* map + chart */
+        .double-card {
+            display: grid;
+            grid-template-columns: 1fr 1.2fr;
+            gap: 1.5rem;
+            margin-bottom: 1.8rem;
+        }
+        .map-card, .chart-card {
+            background: var(--card-bg);
+            backdrop-filter: blur(8px);
+            border-radius: 28px;
+            border: 1px solid var(--card-border);
+            overflow: hidden;
+        }
+        .card-header {
+            padding: 1rem 1.2rem;
+            border-bottom: 1px solid var(--header-border);
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+        }
+        #map {
+            height: 260px;
+            width: 100%;
+            background: #1a2a22;
+            z-index: 1;
+        }
+        .chart-container {
+            padding: 1rem;
+            height: 280px;
+        }
+        footer {
+            margin-top: 2.5rem;
+            text-align: center;
+            padding: 1.2rem;
+            border-top: 1px solid var(--header-border);
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+        }
+        .signature {
+            font-weight: 700;
+            background: linear-gradient(120deg, var(--accent-copper), #e9c46a);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+        .refresh-btn {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            color: var(--text-primary);
+            padding: 0.3rem 1rem;
+            border-radius: 30px;
+            cursor: pointer;
+            font-size: 0.7rem;
+        }
+        .distance-sim-bar {
+            height: 6px;
+            background: #2d3e35;
+            border-radius: 10px;
+            margin: 12px 0 4px;
+            overflow: hidden;
+        }
+        .distance-fill {
+            width: 0%;
+            height: 100%;
+            background: var(--warning);
+            transition: width 0.3s;
+        }
+        @media (max-width: 880px) {
+            .double-card { grid-template-columns: 1fr; }
+            body { padding: 1rem; }
+        }
+        .pulse {
+            animation: pulse-ring 0.4s ease-out;
+        }
+        @keyframes pulse-ring {
+            0% { box-shadow: 0 0 0 0 rgba(214, 140, 69, 0.4); }
+            100% { box-shadow: 0 0 0 12px rgba(214, 140, 69, 0); }
+        }
+        .online { color: #74c69d; }
+        .offline { color: #e76f51; }
+    </style>
+</head>
+<body>
+<div class="dashboard-container">
+    <div class="premium-header">
+        <div class="brand">
+            <h1><i class="fas fa-hard-hat"></i> NEXUSGUARD <span style="font-weight:300">|</span> SMART HELMET</h1>
+            <p>Emerald telemetry • MPU6050 • GPS • Proximity Defense</p>
+        </div>
+        <div style="display: flex; gap: 12px; align-items: center;">
+            <div class="theme-toggle" id="themeToggle">
+                <i class="fas fa-moon"></i> <span id="themeText">Dark</span>
+            </div>
+            <div class="status-pill">
+                <span><i class="fas fa-satellite-dish"></i> ThingSpeak: <span id="conn-status" class="online">● Live</span></span>
+                <span><i class="far fa-clock"></i> <span id="last-sync-time">--:--:--</span></span>
+                <button class="refresh-btn" id="manualRefresh"><i class="fas fa-sync-alt"></i> Force</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- metrics grid -->
+    <div class="grid-4">
+        <div class="glass-card">
+            <div class="card-icon"><i class="fas fa-shield-alt"></i></div>
+            <div class="card-label">PROXIMITY ZONE (FIELD 1)</div>
+            <div class="card-value" id="zone-status">--</div>
+            <div id="zone-detail" style="font-size:0.8rem;">Awaiting data</div>
+            <div class="distance-sim-bar"><div class="distance-fill" id="proxFill" style="width:0%"></div></div>
+            <div><span class="badge-alert" id="prox-msg"><i class="fas fa-ruler-combined"></i> Threshold: <30cm</span></div>
+        </div>
+        <div class="glass-card">
+            <div class="card-icon"><i class="fas fa-waveform"></i></div>
+            <div class="card-label">IMPACT FORCE (MPU6050)</div>
+            <div class="card-value"><span id="impact-g">0.00</span> <span class="unit-sub" style="font-size:1rem;">G</span></div>
+            <div id="impact-warn" style="font-size:0.75rem;"><i class="fas fa-info-circle"></i> >5G = accident alert</div>
+            <div class="led-strip" style="margin-top: 12px;">
+                <div class="buzzer-sim"><i class="fas fa-bell"></i> Crash: <strong id="crashFlag">INACTIVE</strong></div>
+            </div>
+        </div>
+        <div class="glass-card">
+            <div class="card-icon"><i class="fas fa-microchip"></i></div>
+            <div class="card-label">SYSTEM PERIPHERALS</div>
+            <div class="led-strip">
+                <div class="led-unit"><div class="led-bulb led-red" id="ledRedBulb"></div><span>RED (Accident)</span><span id="redText">OFF</span></div>
+                <div class="led-unit"><div class="led-bulb led-yellow" id="ledYellowBulb"></div><span>YELLOW (Blackspot)</span><span id="yellowText">OFF</span></div>
+                <div class="led-unit"><div class="led-bulb led-green" id="ledGreenBulb"></div><span>GREEN (Normal)</span><span id="greenText">OFF</span></div>
+            </div>
+            <div class="buzzer-sim" style="margin-top: 12px;"><span><i class="fas fa-volume-up"></i> BUZZER</span> <strong id="buzzerState">● STAND-BY</strong></div>
+        </div>
+        <div class="glass-card">
+            <div class="card-icon"><i class="fas fa-map-marker-alt"></i></div>
+            <div class="card-label">GPS FIX & COORDINATES</div>
+            <div class="card-value" id="gps-coord" style="font-size:1.3rem;">--</div>
+            <div id="gps-quality"><i class="fas fa-globe"></i> Signal: <span id="gpsFixStatus">Searching...</span></div>
+            <a id="mapsLinkExternal" href="#" target="_blank" style="color:var(--accent-copper); font-size:0.7rem;"><i class="fas fa-external-link-alt"></i> Open in Maps</a>
+        </div>
+    </div>
+
+    <!-- MAP + CHART -->
+    <div class="double-card">
+        <div class="map-card">
+            <div class="card-header"><i class="fas fa-location-dot" style="color:var(--accent-copper)"></i> LIVE GEOLOCATION TRACKING</div>
+            <div id="map"></div>
+            <div style="padding: 8px 12px; font-size:0.7rem; background: rgba(0,0,0,0.2);">Last known coordinates from GPS module</div>
+        </div>
+        <div class="chart-card">
+            <div class="card-header"><i class="fas fa-chart-line"></i> ACCELERATION TREND (Last 10 samples)</div>
+            <div class="chart-container">
+                <canvas id="accelChart"></canvas>
+            </div>
+            <div style="padding: 4px 12px 12px; font-size:0.7rem;"><i class="fas fa-chart-simple"></i> G‑force magnitude history | threshold @5.0G</div>
+        </div>
+    </div>
+
+    <footer>
+        <span>© 2025 Smart Helmet Final Year Project — Industrial Safety Intelligence</span><br>
+        <span class="signature"><i class="fas fa-microchip"></i> Designed by Engineer Kitele Esther</span> | IoT Telemetry | MPU6050 | HC-SR04 | GSM/GPS
+    </footer>
+</div>
+
+<script>
+    // ========== CONFIG ==========
+    const CHANNEL_ID = "3386360";
+    const API_READ_KEY = "DM5QYZK0LQF58PTL";
+    const API_URL = `https://api.thingspeak.com/channels/${CHANNEL_ID}/feeds.json?api_key=${API_READ_KEY}&results=12`;
+
+    let accelChart = null;
+    let leafletMap = null;
+    let currentMarker = null;
+    let lastLat = null, lastLng = null;
+    let currentTileLayer = null;
+
+    // ========== THEME TOGGLE ==========
+    const themeToggle = document.getElementById("themeToggle");
+    const themeTextSpan = document.getElementById("themeText");
+    function setTheme(theme) {
+        if (theme === 'light') {
+            document.body.classList.add('light');
+            localStorage.setItem('nexus-theme', 'light');
+            themeTextSpan.innerText = 'Light';
+            if (leafletMap && currentTileLayer) {
+                leafletMap.removeLayer(currentTileLayer);
+                currentTileLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+                    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> & CartoDB',
+                    subdomains: 'abcd',
+                    maxZoom: 19
+                }).addTo(leafletMap);
+            }
+        } else {
+            document.body.classList.remove('light');
+            localStorage.setItem('nexus-theme', 'dark');
+            themeTextSpan.innerText = 'Dark';
+            if (leafletMap && currentTileLayer) {
+                leafletMap.removeLayer(currentTileLayer);
+                currentTileLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> & CartoDB',
+                    subdomains: 'abcd',
+                    maxZoom: 19
+                }).addTo(leafletMap);
+            }
+        }
+        if (accelChart) {
+            const isDark = theme !== 'light';
+            accelChart.options.plugins.legend.labels.color = isDark ? '#cbd5e1' : '#2c3e2f';
+            accelChart.options.scales.y.grid.color = isDark ? '#2d3e35' : '#ccd5ae';
+            accelChart.options.scales.x.ticks.color = isDark ? '#b8c5b0' : '#4a5b4e';
+            accelChart.update();
+        }
+    }
+    themeToggle.addEventListener("click", () => {
+        const newTheme = document.body.classList.contains('light') ? 'dark' : 'light';
+        setTheme(newTheme);
+    });
+    const savedTheme = localStorage.getItem('nexus-theme') || 'dark';
+    setTheme(savedTheme);
+
+    // ========== MAP INIT ==========
+    function initMap() {
+        if (leafletMap) return;
+        const isLight = document.body.classList.contains('light');
+        const tileUrl = isLight ? 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png' : 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+        leafletMap = L.map('map').setView([0, 0], 2);
+        currentTileLayer = L.tileLayer(tileUrl, {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> & CartoDB',
+            subdomains: 'abcd',
+            maxZoom: 19
+        }).addTo(leafletMap);
+        currentMarker = L.marker([0, 0], { opacity: 0 }).addTo(leafletMap);
+    }
+
+    function updateMap(lat, lng) {
+        if (!leafletMap) initMap();
+        if (!lat || !lng || isNaN(lat) || isNaN(lng)) return;
+        leafletMap.setView([lat, lng], 14);
+        if (currentMarker) leafletMap.removeLayer(currentMarker);
+        currentMarker = L.marker([lat, lng], {
+            icon: L.divIcon({ html: '<i class="fas fa-hard-hat" style="font-size:28px; color:#d68c45; filter:drop-shadow(0 0 2px black);"></i>', iconSize: [30, 30], className: 'custom-marker' })
+        }).addTo(leafletMap);
+        currentMarker.bindTooltip("Helmet Position").openTooltip();
+    }
+
+    function formatTime(dateObj) {
+        return dateObj.toLocaleTimeString([], { hour: '2-digit', minute:'2-digit', second:'2-digit' });
+    }
+
+    async function fetchDataAndUpdate() {
+        try {
+            const response = await fetch(API_URL);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const data = await response.json();
+            if (!data.feeds || data.feeds.length === 0) throw new Error("No feed data");
+            const latest = data.feeds[0];
+            const historicalFeeds = [...data.feeds].reverse();
+            updateMainDashboard(latest);
+            updateChartWithHistory(historicalFeeds);
+            document.getElementById("conn-status").innerHTML = "● Online";
+            document.getElementById("conn-status").className = "online";
+            const updateTime = new Date(latest.created_at);
+            document.getElementById("last-sync-time").innerText = formatTime(updateTime);
+        } catch (err) {
+            console.error(err);
+            document.getElementById("conn-status").innerHTML = "⚠ Error";
+            document.getElementById("conn-status").className = "offline";
+        }
+    }
+
+    function updateMainDashboard(feed) {
+        const field1 = feed.field1 !== undefined && feed.field1 !== null ? parseInt(feed.field1) : null;
+        const zoneDiv = document.getElementById("zone-status");
+        const zoneDetail = document.getElementById("zone-detail");
+        const proxFill = document.getElementById("proxFill");
+        const proxMsg = document.getElementById("prox-msg");
+        let blackspotActive = (field1 === 1);
+        if (field1 === 1) {
+            zoneDiv.innerHTML = "⚠️ BLACKSPOT ALERT";
+            zoneDiv.style.color = "#f4a261";
+            zoneDetail.innerHTML = "Critical proximity: obstacle < 30 cm · immediate hazard";
+            proxFill.style.width = "100%";
+            proxFill.style.background = "#e76f51";
+            proxMsg.innerHTML = '<i class="fas fa-exclamation-triangle"></i> DANGER: distance <30cm';
+        } else if (field1 === 0) {
+            zoneDiv.innerHTML = "✓ SAFE ZONE";
+            zoneDiv.style.color = "#74c69d";
+            zoneDetail.innerHTML = "Clear path: distance > 30 cm · nominal operation";
+            proxFill.style.width = "30%";
+            proxFill.style.background = "#74c69d";
+            proxMsg.innerHTML = '<i class="fas fa-check-circle"></i> Safe distance >30cm';
+        } else {
+            zoneDiv.innerHTML = "--";
+            zoneDetail.innerHTML = "No telemetry";
+            proxFill.style.width = "0%";
+        }
+
+        let impactVal = (feed.field3 !== null && !isNaN(parseFloat(feed.field3))) ? parseFloat(feed.field3).toFixed(2) : "0.00";
+        document.getElementById("impact-g").innerHTML = impactVal;
+        const isAccident = (parseFloat(impactVal) > 5.0);
+        const crashFlagSpan = document.getElementById("crashFlag");
+        if (isAccident) {
+            crashFlagSpan.innerHTML = "⚠️ CRASH DETECTED";
+            crashFlagSpan.style.color = "#e76f51";
+            document.getElementById("impact-warn").innerHTML = '<i class="fas fa-skull-crosswalk"></i> IMPACT >5G — ACCIDENT EVENT';
+        } else {
+            crashFlagSpan.innerHTML = "NORMAL";
+            crashFlagSpan.style.color = "var(--text-secondary)";
+            document.getElementById("impact-warn").innerHTML = '<i class="fas fa-info-circle"></i> >5G triggers emergency alert';
+        }
+
+        const redState = (feed.field4 !== null && parseInt(feed.field4) === 1);
+        const yellowState = (feed.field5 !== null && parseInt(feed.field5) === 1);
+        const greenState = (feed.field6 !== null && parseInt(feed.field6) === 1);
+        const redBulb = document.getElementById("ledRedBulb");
+        const yellowBulb = document.getElementById("ledYellowBulb");
+        const greenBulb = document.getElementById("ledGreenBulb");
+        const redText = document.getElementById("redText");
+        const yellowText = document.getElementById("yellowText");
+        const greenText = document.getElementById("greenText");
+
+        redState ? (redBulb.classList.add("active"), redText.innerText = "ACTIVE") : (redBulb.classList.remove("active"), redText.innerText = "OFF");
+        yellowState ? (yellowBulb.classList.add("active"), yellowText.innerText = "ACTIVE") : (yellowBulb.classList.remove("active"), yellowText.innerText = "OFF");
+        greenState ? (greenBulb.classList.add("active"), greenText.innerText = "ACTIVE") : (greenBulb.classList.remove("active"), greenText.innerText = "OFF");
+
+        const buzzerShouldBeOn = blackspotActive || isAccident;
+        const buzzerSpan = document.getElementById("buzzerState");
+        if (buzzerShouldBeOn) {
+            buzzerSpan.innerHTML = "🔊 ACTIVE (ALARM)";
+            buzzerSpan.style.color = "#f4a261";
+        } else {
+            buzzerSpan.innerHTML = "🔇 STANDBY";
+            buzzerSpan.style.color = "var(--text-secondary)";
+        }
+
+        let lat = feed.latitude ? parseFloat(feed.latitude) : null;
+        let lng = feed.longitude ? parseFloat(feed.longitude) : null;
+        const gpsCoordDiv = document.getElementById("gps-coord");
+        const gpsFixSpan = document.getElementById("gpsFixStatus");
+        const mapLink = document.getElementById("mapsLinkExternal");
+
+        if (lat && lng && !isNaN(lat) && !isNaN(lng) && lat !== 0 && lng !== 0) {
+            gpsCoordDiv.innerHTML = `${lat.toFixed(5)}°, ${lng.toFixed(5)}°`;
+            gpsFixSpan.innerHTML = "✅ 3D FIX";
+            gpsFixSpan.style.color = "#74c69d";
+            mapLink.href = `https://maps.google.com/?q=${lat},${lng}`;
+            mapLink.style.display = "inline-block";
+            updateMap(lat, lng);
+            lastLat = lat; lastLng = lng;
+        } else {
+            gpsCoordDiv.innerHTML = "NO FIX";
+            gpsFixSpan.innerHTML = "⚠️ WAITING FOR GPS";
+            gpsFixSpan.style.color = "#f4a261";
+            mapLink.style.display = "none";
+            if (lastLat && lastLng) updateMap(lastLat, lastLng);
+            else if (leafletMap) leafletMap.setView([0, 0], 2);
+        }
+        document.querySelectorAll(".glass-card").forEach(card => card.classList.add("pulse"));
+        setTimeout(() => document.querySelectorAll(".glass-card").forEach(card => card.classList.remove("pulse")), 500);
+    }
+
+    function updateChartWithHistory(feedsArray) {
+        const validFeeds = feedsArray.filter(f => f.field3 !== null && !isNaN(parseFloat(f.field3)) && f.created_at);
+        if (validFeeds.length === 0) return;
+        const gValues = validFeeds.map(f => parseFloat(f.field3).toFixed(2));
+        const labels = validFeeds.map(f => {
+            let d = new Date(f.created_at);
+            return d.toLocaleTimeString([], { hour:'2-digit', minute:'2-digit', second:'2-digit' });
+        });
+        const ctx = document.getElementById('accelChart').getContext('2d');
+        const isDarkTheme = !document.body.classList.contains('light');
+        if (accelChart) accelChart.destroy();
+        accelChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Acceleration (G)',
+                    data: gValues,
+                    borderColor: '#d68c45',
+                    backgroundColor: 'rgba(214, 140, 69, 0.15)',
+                    borderWidth: 3,
+                    pointRadius: 3,
+                    pointBackgroundColor: '#74c69d',
+                    pointBorderColor: '#2c3e2f',
+                    tension: 0.2,
+                    fill: true,
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: true,
+                plugins: {
+                    legend: { labels: { color: isDarkTheme ? '#cbd5e1' : '#2c3e2f', font: { size: 10 } } },
+                    tooltip: { mode: 'index', intersect: false }
+                },
+                scales: {
+                    y: { grid: { color: isDarkTheme ? '#2d3e35' : '#ccd5ae' }, title: { display: true, text: 'G-force', color: isDarkTheme ? '#b8c5b0' : '#4a5b4e' }, min: 0 },
+                    x: { ticks: { color: isDarkTheme ? '#b8c5b0' : '#4a5b4e', maxRotation: 35, font: { size: 8 } }, grid: { display: false } }
+                }
+            }
+        });
+        if (gValues.length && parseFloat(gValues[gValues.length-1]) > 5.0) {
+            document.querySelector(".chart-card").style.border = "1px solid #e76f51";
+            setTimeout(() => document.querySelector(".chart-card").style.border = "", 800);
+        } else {
+            document.querySelector(".chart-card").style.border = `1px solid var(--card-border)`;
+        }
+    }
+
+    function startPolling() {
+        fetchDataAndUpdate();
+        setInterval(fetchDataAndUpdate, 12000);
+    }
+    document.getElementById("manualRefresh").addEventListener("click", () => {
+        fetchDataAndUpdate();
+        const btn = document.getElementById("manualRefresh");
+        btn.innerHTML = '<i class="fas fa-spinner fa-pulse"></i> Syncing';
+        setTimeout(() => btn.innerHTML = '<i class="fas fa-sync-alt"></i> Force', 1000);
+    });
+    window.addEventListener("DOMContentLoaded", () => {
+        initMap();
+        startPolling();
+        setTimeout(() => {
+            if(!lastLat && leafletMap) leafletMap.setView([-1.286389, 36.817223], 12);
+        }, 800);
+    });
+</script>
+</body>
+</html>
